@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Daily Page</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f5f4ef;--card:#fffefa;--ink:#303b34;--a:#56735e;--soft:#e3ebe0}[data-t=rose]{--bg:#f9f3f4;--a:#8f5f6e;--soft:#f2e0e7}[data-t=blue]{--bg:#f2f6f8;--a:#4f768e;--soft:#dceaf2}
+*{box-sizing:border-box}body{margin:0 auto;max-width:620px;padding:24px 16px 60px;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}h1{font:600 30px Georgia,serif;margin:0}h2{font:600 20px Georgia,serif;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--soft);border-radius:16px;padding:18px;margin-top:16px}button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--soft);border-radius:9px;padding:8px 12px}button{cursor:pointer}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0}.row span{flex:1;overflow-wrap:anywhere}.row input[type=checkbox]{width:22px;height:22px;accent-color:var(--a)}.done{text-decoration:line-through;opacity:.6}
+form{display:flex;gap:8px;margin-top:8px}form input{flex:1;min-width:0}.week{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:4px;font-size:13px}.week b{background:var(--soft);border-radius:8px;padding:6px 0}#msg{color:#a33}
+</style></head><body>
+<h1>My Daily Page</h1><div class="row"><button id="prev" aria-label="Previous day">‹</button><span id="date"></span><button id="next" aria-label="Next day">›</button></div><p id="msg" role="alert"></p>
+<section><h2>Daily tracker</h2><div id="habits"></div><form id="hf"><input required maxlength="80" placeholder="Add a daily habit"><button>Add</button></form></section>
+<section><h2>Last 7 days</h2><div class="week" id="week"></div></section>
+<section><h2>To-do list</h2><div id="todos"></div><form id="tf"><input required maxlength="160" placeholder="Add a task"><button>Add</button></form></section>
+<section><h2>Your data</h2><p>Saved only in this browser on this device. Export a backup often.</p><div class="row"><button id="exp">Export backup</button><button id="imp">Import</button><select id="theme" aria-label="Colour"><option value="sage">Sage</option><option value="rose">Rose</option><option value="blue">Blue</option></select></div><input type="file" id="file" accept=".json" hidden></section>
+<script>
+const K='journal-lite',$=i=>document.getElementById(i),key=d=>d.toLocaleDateString('en-CA'),shift=(k,n)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+n);return key(d)};
+const valid=s=>s&&Array.isArray(s.habits)&&Array.isArray(s.todos)&&s.logs&&typeof s.logs==='object';
+let S={habits:[],todos:[],logs:{},theme:'sage'},locked=false,today=key(new Date()),day=today;
+function load(){try{const v=localStorage.getItem(K);if(v){const p=JSON.parse(v);if(!valid(p))throw 0;S=p}}catch{locked=true;$('msg').textContent='Saved data could not be read. Nothing will be overwritten.'}}
+function save(){if(locked)return;try{localStorage.setItem(K,JSON.stringify(S));$('msg').textContent=''}catch{$('msg').textContent='Not saved. Export a backup and free some space.'}}
+const change=f=>{if(locked)return;f();save();draw()};
+function row(text,on,tick,remove){const r=document.createElement('div'),c=document.createElement('input'),t=document.createElement('span'),x=document.createElement('button');r.className='row';c.type='checkbox';c.checked=on;c.setAttribute('aria-label',text);c.onchange=()=>change(()=>tick(c.checked));t.textContent=text;if(on)t.className='done';x.textContent='×';x.setAttribute('aria-label','Remove '+text);x.onclick=()=>{if(confirm('Remove “'+text+'”?'))change(remove)};r.append(c,t,x);return r}
+const active=d=>S.habits.filter(h=>h.from<=d&&(!h.to||d<h.to)),ticked=(d,id)=>!!S.logs[d]?.includes(id);
+function draw(){document.documentElement.dataset.t=$('theme').value=S.theme;$('date').textContent=new Date(day+'T12:00').toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});$('next').disabled=day>=today;
+$('habits').replaceChildren(...active(day).map(h=>row(h.text,ticked(day,h.id),on=>{S.logs[day]=(S.logs[day]||[]).filter(i=>i!==h.id);if(on)S.logs[day].push(h.id)},()=>h.to=day)));
+$('todos').replaceChildren(...S.todos.map(t=>row(t.text,t.done,on=>t.done=on,()=>S.todos=S.todos.filter(x=>x!==t))));
+$('week').replaceChildren(...[6,5,4,3,2,1,0].map(n=>{const d=shift(today,-n),a=active(d),e=document.createElement('div'),b=document.createElement('b');b.textContent=a.length?a.filter(h=>ticked(d,h.id)).length+'/'+a.length:'–';b.style.display='block';e.append(new Date(d+'T12:00').toLocaleDateString(undefined,{weekday:'short'}),b);return e}))}
+const add=(id,f)=>$(id).onsubmit=e=>{e.preventDefault();const i=e.target.querySelector('input'),v=i.value.trim();if(v){change(()=>f(v,Date.now().toString(36)));i.value=''}};
+add('hf',(text,id)=>S.habits.push({id,text,from:day}));add('tf',(text,id)=>S.todos.push({id,text,done:false}));
+$('prev').onclick=()=>{day=shift(day,-1);draw()};$('next').onclick=()=>{day=shift(day,1);draw()};$('theme').onchange=e=>change(()=>S.theme=e.target.value);
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='daily-page-backup-'+today+'.json';a.click()};
+$('imp').onclick=()=>$('file').click();$('file').onchange=async e=>{try{const p=JSON.parse(await e.target.files[0].text());if(!valid(p))throw 0;if(confirm('Replace everything here with this backup?')){S=p;locked=false;save();draw()}}catch{$('msg').textContent='That is not a Daily Page backup.'}e.target.value=''};
+document.onvisibilitychange=()=>{const n=key(new Date());if(n!==today){if(day===today)day=n;today=n;draw()}};
+onstorage=()=>{load();draw()};load();draw();navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');
+</script></body></html>
